@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                                       http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.0.xsd">
+
+    <changeSet id="create_user_links_table" author="ZhelnovachevRoman">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="user_links"/>
+            </not>
+        </preConditions>
+        <createTable tableName="user_links">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="owner_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="url_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="alias" type="varchar(20)">
+            </column>
+            <column name="expires_at" type="timestamp with time zone">
+            </column>
+            <column name="created_at" type="timestamp with time zone">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="timestamp with time zone">
+            </column>
+        </createTable>
+        <addForeignKeyConstraint
+                baseTableName="user_links"
+                baseColumnNames="url_id"
+                referencedTableName="urls"
+                referencedColumnNames="id"
+                constraintName="fk_user_links_urls"/>
+        <addUniqueConstraint
+                tableName="user_links"
+                columnNames="owner_id, alias"
+                constraintName="uk_user_links_owner_alias"/>
+    </changeSet>
+</databaseChangeLog>
