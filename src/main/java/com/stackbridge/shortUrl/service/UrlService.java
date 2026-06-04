@@ -1,8 +1,8 @@
 package com.stackbridge.shortUrl.service;
 
 import com.stackbridge.shortUrl.entity.Url;
+import com.stackbridge.shortUrl.exception.ShortCodeGenerateException;
 import com.stackbridge.shortUrl.exception.UrlNotFoundException;
-import com.stackbridge.shortUrl.mapper.UrlMapper;
 import com.stackbridge.shortUrl.repository.UrlRepository;
 import com.stackbridge.shortUrl.util.ShortCodeGenerator;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +18,8 @@ import java.util.Optional;
 @Slf4j
 public class UrlService {
 
+    private static final int MAX_ATTEMPTS = 10;
+
     private final UrlRepository repository;
     private final ShortCodeGenerator generator;
 
@@ -28,13 +30,17 @@ public class UrlService {
             log.info("Используется существующий URL {}", originalUrl);
             return existUrl.get();
         }
-        Url url = Url.builder()
-                .originalUrl(originalUrl)
-                .shortCode(generator.generate())
-                .build();
-        repository.save(url);
-        log.info("URL с ID {} успешно сохранена", url.getId());
-        return url;
+        for (int i = 0; i < MAX_ATTEMPTS; i++) {
+            String shortCode = generator.generate();
+            if (!repository.existsByShortCode(shortCode)) {
+                Url url = Url.builder()
+                        .originalUrl(originalUrl)
+                        .shortCode(shortCode)
+                        .build();
+                return repository.save(url);
+            }
+        }
+        throw new ShortCodeGenerateException("Не удалось сгенерировать уникальный shortCode");
     }
 
     @Transactional(readOnly = true)

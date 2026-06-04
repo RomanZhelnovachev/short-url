@@ -6,6 +6,7 @@ import com.stackbridge.shortUrl.dto.response.UserLinkDto;
 import com.stackbridge.shortUrl.entity.Url;
 import com.stackbridge.shortUrl.entity.UserLink;
 import com.stackbridge.shortUrl.exception.InvalidAliasException;
+import com.stackbridge.shortUrl.exception.LinkExpiredException;
 import com.stackbridge.shortUrl.exception.UserLinkNotFoundException;
 import com.stackbridge.shortUrl.mapper.UserLinkMapper;
 import com.stackbridge.shortUrl.repository.UserLinkRepository;
@@ -54,10 +55,11 @@ public class UserLinkService {
         UserLink userLink = repository.findByOwnerIdAndAliasIgnoreCase(currentUserId, input).orElse(null);
         if(userLink != null){
             Instant expiresAt = userLink.getExpiresAt();
-            if (expiresAt == null || expiresAt.isAfter(Instant.now())) {
-                log.info("Получили ссылку по alias {}", input);
-                return userLink.getUrl().getOriginalUrl();
+            if (expiresAt != null && expiresAt.isBefore(Instant.now())) {
+                throw new LinkExpiredException("Срок действия ссылки истёк");
             }
+            log.info("Получили ссылку по alias {}", input);
+            return userLink.getUrl().getOriginalUrl();
         }
         return service.getUrlByShortCode(input);
     }

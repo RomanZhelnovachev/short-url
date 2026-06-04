@@ -2,18 +2,21 @@
 
 Сервис сокращения ссылок, реализованный на Spring Boot.
 
-Позволяет:
+## Возможности
 
-* создавать короткие ссылки для длинных URL;
-* выполнять редирект по короткой ссылке;
-* создавать пользовательские alias;
-* задавать время жизни ссылки (TTL);
-* хранить данные в PostgreSQL.
+* создание коротких ссылок для длинных URL;
+* публичный редирект по короткой ссылке;
+* создание пользовательских alias;
+* настройка времени жизни ссылки (TTL);
+* хранение данных в PostgreSQL;
+* автоматические миграции через Liquibase.
+
+---
 
 ## Стек технологий
 
 * Java 21
-* Spring Boot 4
+* Spring Boot
 * Spring Data JPA
 * PostgreSQL
 * Liquibase
@@ -25,23 +28,22 @@
 
 ---
 
-## Функциональность
+## API
 
 ### Создание короткой ссылки
 
-Создает короткую ссылку для переданного URL.
-
-Пример:
+Создает короткую ссылку для указанного URL.
 
 ```http
-POST /api/v1/urls
+POST /api/links
+X-User-Id: 1
 ```
 
 Request:
 
 ```json
 {
-  "url": "https://google.com"
+  "originalUrl": "https://google.com"
 }
 ```
 
@@ -50,64 +52,169 @@ Response:
 ```json
 {
   "originalUrl": "https://google.com",
-  "shortCode": "ab12cd"
+  "shortCode": "AbCd123"
 }
 ```
 
 ---
 
-### Получение оригинального URL
+### Создание пользовательского alias
+
+При создании ссылки можно указать читаемый alias.
 
 ```http
-GET /{shortCode}
+POST /api/links
+X-User-Id: 1
 ```
 
-Пример:
-
-```http
-GET /ab12cd
-```
-
-Выполняется HTTP Redirect на оригинальную ссылку.
-
----
-
-### Пользовательские ссылки (Alias)
-
-Можно создать читаемый alias вместо автоматически сгенерированного short code.
-
-Пример:
+Request:
 
 ```json
 {
-  "url": "https://google.com",
+  "originalUrl": "https://google.com",
   "alias": "google"
 }
 ```
 
-После создания ссылка будет доступна по:
+Response:
 
-```text
-http://localhost:8080/google
+```json
+{
+  "originalUrl": "https://google.com",
+  "shortCode": "AbCd123",
+  "alias": "google"
+}
 ```
 
 ---
 
 ### TTL (Time To Live)
 
-При создании пользовательской ссылки можно указать дату истечения срока действия.
+Для пользовательской ссылки можно задать время жизни в миллисекундах.
 
 Пример:
 
+```http
+POST /api/links
+X-User-Id: 1
+```
+
+Request:
+
 ```json
 {
-  "url": "https://google.com",
+  "originalUrl": "https://google.com",
   "alias": "google",
-  "expiresAt": "2026-12-31T23:59:59"
+  "ttlMillis": 86400000
 }
 ```
 
-После истечения срока ссылка становится недоступной.
+В данном примере ссылка будет активна в течение 24 часов.
+
+После истечения срока действия ссылка становится недоступной.
+
+При обращении к истекшей ссылке сервис возвращает:
+
+```http
+410 Gone
+```
+
+---
+
+### Публичный редирект по короткой ссылке
+
+Публичный редирект не требует передачи заголовка `X-User-Id`.
+
+```http
+GET /r/{shortCode}
+```
+
+Пример:
+
+```http
+GET /r/AbCd123
+```
+
+Ответ:
+
+```http
+302 Found
+Location: https://google.com
+```
+
+---
+
+### Редирект по пользовательскому alias
+
+Для разрешения пользовательского alias требуется идентификатор владельца.
+
+```http
+GET /api/links/{alias}
+X-User-Id: 1
+```
+
+Пример:
+
+```http
+GET /api/links/google
+X-User-Id: 1
+```
+
+Ответ:
+
+```http
+302 Found
+Location: https://google.com
+```
+
+---
+
+### Добавление alias к существующей ссылке
+
+```http
+PUT /api/links
+X-User-Id: 1
+```
+
+Request:
+
+```json
+{
+  "originalUrl": "https://google.com",
+  "alias": "google"
+}
+```
+
+Response:
+
+```json
+{
+  "originalUrl": "https://google.com",
+  "shortCode": "AbCd123",
+  "alias": "google"
+}
+```
+
+---
+
+## Особенности alias
+
+Alias являются пользовательскими.
+
+Это означает, что одинаковые alias могут существовать у разных пользователей:
+
+```text
+User 1 -> google
+User 2 -> google
+```
+
+Поэтому для разрешения alias используется комбинация:
+
+```text
+ownerId + alias
+```
+
+Для публичных ссылок используется только `shortCode`.
 
 ---
 
@@ -122,10 +229,10 @@ cd short-url
 
 ### Настройка переменных окружения
 
-Создать файл `.env`
+Создать файл `.env`:
 
 ```env
-DB_NAME=short_url
+DB_NAME=short_url_db
 DB_USER=postgres
 DB_PASSWORD=postgres
 ```
@@ -136,7 +243,7 @@ DB_PASSWORD=postgres
 docker-compose up --build
 ```
 
-Приложение будет доступно по адресу:
+После запуска приложение будет доступно по адресу:
 
 ```text
 http://localhost:8080
@@ -146,12 +253,10 @@ http://localhost:8080
 
 ## Локальный запуск
 
-### PostgreSQL
-
-Создать базу данных:
+### Создание базы данных
 
 ```sql
-CREATE DATABASE short_url;
+CREATE DATABASE short_url_db;
 ```
 
 ### Настройка application.yml
@@ -159,12 +264,12 @@ CREATE DATABASE short_url;
 ```yaml
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/short_url
+    url: jdbc:postgresql://localhost:5432/short_url_db
     username: postgres
     password: postgres
 ```
 
-### Запуск
+### Запуск приложения
 
 ```bash
 mvn spring-boot:run
@@ -180,7 +285,7 @@ mvn spring-boot:run
 mvn test
 ```
 
-В проекте используются:
+Используются:
 
 * Unit Tests
 * Integration Tests
@@ -190,35 +295,33 @@ mvn test
 
 ## Архитектура
 
-Основные сущности:
-
 ### Url
 
-Хранит:
+Содержит:
 
 * оригинальный URL;
-* short code;
+* shortCode;
 * дату создания.
 
 ### UserLink
 
-Хранит:
+Содержит:
 
 * владельца ссылки;
-* alias;
-* срок действия;
+* пользовательский alias;
+* срок действия ссылки;
 * связь с Url.
 
 ---
 
-## Миграции
+## База данных и миграции
 
 Для управления схемой базы данных используется Liquibase.
 
-Миграции находятся в:
+Файлы миграций находятся в каталоге:
 
 ```text
-src/main/resources/db/migration
+src/main/resources/db/changelog
 ```
 
 ---
