@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: short-url
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: short-url
+  template:
+    metadata:
+      labels:
+        app: short-url
+    spec:
+      containers:
+        - name: short-url
+          image: short-url:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8080
+          env:
+            - name: DB_NAME
+              value: short_url_db
+            - name: DB_USER
+              value: postgres
+            - name: DB_PASSWORD
+              value: postgres
